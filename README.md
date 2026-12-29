@@ -4,11 +4,15 @@
 
 在浏览器里编写并预览 Godot 4.8 的 2D `canvas_item` 着色器。编辑器使用 CodeMirror 5，画面由单线程 Godot Web 和 WebGL 2 渲染。所有运行资源随工具一起提供。
 
+## 语言和外观
+
+用顶部的 **EN / 中** 切换中英文，点太阳或月亮切换浅色和深色。首次打开时优先沿用个人主页的语言选择，否则使用浏览器语言。主题默认跟随系统。手动选择后，浏览器会单独记住编辑器的设置。切换不会重新加载预览、修改代码或重置参数。
+
 ## 发布作品
 
 打开[作品库中的水波纹示例](https://sudo-bcli.github.io/shader-shark/?id=water-ripple)。选中作品后，文件名旁的链接按钮会复制该作品的公开网址。修改源码、调整参数或上传本地纹理不会修改线上作品。手动修改源码后，网址会移除作品标识，浏览器保存编辑草稿。
 
-作品库从同一域名的 [shaders.json](https://sudo-bcli.github.io/shaders.json) 读取主页发布的作品。要发布新作品，在[主页的 Shader 管理页](https://app.pagescms.org/github/sudo-bcli/sudo-bcli.github.io/source/file/shaders)添加作品名、标识和完整源码，可选填介绍、封面、PNG 或 JPEG 纹理、日期和标签。保存到主页仓库的 `source` 分支，等部署完成后刷新作品库。已有作品的标识请保持不变。
+作品库从同一域名的 [shaders.json](https://sudo-bcli.github.io/shaders.json) 读取主页发布的作品。要发布新作品，在[主页的 Shader 管理页](https://app.pagescms.org/github/sudo-bcli/sudo-bcli.github.io/source/file/shaders)添加作品名、标识和完整源码，可选填介绍、封面、PNG 或 JPEG 纹理、日期和标签。保存到主页仓库的 `source` 分支，等部署完成后刷新作品库。已有作品的标识请保持不变。英文作品名和英文简介均可选填，留空时显示原文。
 
 独立部署在其他路径时默认只加载内置示例。需要接入自己的作品库时，调整 [library.js](docs/library.js) 中的加载地址，数据格式参见[主页的作品列表](https://github.com/sudo-bcli/sudo-bcli.github.io/blob/source/public/shaders.json)。图片路径可指向同源的 `/media/`，外部纹理地址需允许跨域读取。加载作品列表失败时仍可使用内置示例。
 
@@ -50,9 +54,9 @@ Windows 可双击 `start.cmd`。也可用 Python 3.9 或更新版本运行 `pyth
 
 ## 修改与检查
 
-编辑网页直接修改 `docs/index.html`、`docs/lab.css` 和 `docs/lab.js`。示例在 `docs/silk.js` 与 `docs/examples.js`。Godot 项目在 `godot/`。
+编辑网页直接修改 `docs/index.html`、`docs/lab.css` 和 `docs/lab.js`，英文文案在 `docs/i18n.js`。示例在 `docs/silk.js` 与 `docs/examples.js`。Godot 项目在 `godot/`。
 
-运行 `node --test library.test.mjs` 检查作品列表与分享链接，建议使用 Node.js 22.12+。
+运行 `node --test library.test.mjs` 检查语言选择、双语文案、作品列表与分享链接，建议使用 Node.js 22.12+。
 
 使用 Godot 4.8 标准版与对应的 Web 导出模板，在项目根目录运行以下 PowerShell 命令。
 

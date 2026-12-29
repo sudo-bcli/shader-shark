@@ -18,6 +18,8 @@ export function readCatalog(data, builtins) {
     taken.add(item.id);
     works.push({
       id:item.id, file:item.id+'.gdshader', title:item.title.trim(),
+      titleEn:typeof item.titleEn === 'string' ? item.titleEn.trim() : '',
+      descriptionEn:typeof item.descriptionEn === 'string' ? item.descriptionEn.trim() : '',
       code:item.code.replace(/\r\n?/g,'\n'), published:true,
       cover:mediaPath(item.cover), texture:mediaPath(item.texture),
       description:typeof item.description === 'string' ? item.description : '',

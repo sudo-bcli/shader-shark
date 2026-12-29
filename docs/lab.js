@@ -1,4 +1,5 @@
-import {loadCatalog, initialSource, workUrl} from './library.js';
+import {loadCatalog, initialSource, workUrl} from './library.js?v=3';
+import {preferredLanguage, translate, workText} from './i18n.js?v=3';
 const $ = id => document.getElementById(id);
 const node = (tag, cls, content) => {
   const el = document.createElement(tag);
@@ -6,10 +7,75 @@ const node = (tag, cls, content) => {
   if (content != null) el.textContent = content;
   return el;
 };
+const root = document.documentElement;
+const systemDark = matchMedia('(prefers-color-scheme: dark)');
+function read(key) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+function remember(key, value) {
+  try { localStorage.setItem(key,value); } catch {}
+}
+let language = preferredLanguage(read,navigator.languages?.[0] || navigator.language);
+const t = text => translate(text,language);
+const titleOf = item => workText(item,'title',language);
+const description = document.querySelector('meta[name="description"]');
+const originalDescription = description.content;
+const originalTitle = document.title;
+// Capture only UI labels, before any user content or CodeMirror nodes exist.
+const labels = [];
+for (const el of document.querySelectorAll('[title],[aria-label],[alt]')) {
+  for (const attr of ['title','aria-label','alt']) {
+    const text = el.getAttribute(attr);
+    if (text) labels.push({el,attr,text});
+  }
+}
+for (const el of document.querySelectorAll('[data-i18n]')) el.dataset.i18n = el.textContent;
+function setMessage(el, text) {
+  el.dataset.i18n = text;
+  el.textContent = t(text);
+}
+function buttonLabel(id,text) {
+  $(id).ariaLabel = $(id).title = t(text);
+}
+function setTheme(dark) {
+  root.dataset.theme = dark ? 'dark' : 'light';
+  $('theme').innerHTML = icon(dark ? 'sun' : 'moon');
+  buttonLabel('theme',dark ? '切换到浅色模式' : '切换到深色模式');
+}
+let manualTheme = ['light','dark'].includes(read('shader-shark.theme'));
+$('theme').onclick = () => {
+  manualTheme = true;
+  setTheme(root.dataset.theme !== 'dark');
+  remember('shader-shark.theme',root.dataset.theme);
+};
+systemDark.addEventListener('change',e=>{ if (!manualTheme) setTheme(e.matches); });
+
+let refreshEditor;
+function localize() {
+  const en = language === 'en';
+  root.lang = language;
+  description.content = t(originalDescription);
+  document.title = t(originalTitle);
+  for (const {el,attr,text} of labels) el.setAttribute(attr,t(text));
+  for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
+  $('language').textContent = en ? '中' : 'EN';
+  $('language').lang = en ? 'zh-CN' : 'en';
+  buttonLabel('language',en ? '切换到中文' : 'Switch to English');
+  setTheme(root.dataset.theme === 'dark');
+  refreshEditor?.();
+}
+$('language').onclick = () => {
+  closeMenus();
+  language = language === 'en' ? 'zh-CN' : 'en';
+  remember('shader-shark.language',language);
+  localize();
+};
+localize();
+
 let notice;
 function toast(message) {
   clearTimeout(notice);
-  $('toast').textContent = message;
+  setMessage($('toast'),message);
   $('toast').hidden = false;
   notice = setTimeout(() => $('toast').hidden = true, 2300);
 }
@@ -25,17 +91,19 @@ const shaderMode = {
     if (style === 'variable' && stream.match(/^\s*\(/,false)) return 'builtin';
   }}
 };
-const builtins = [window.silk, ...window.extraExamples].map(item=>({
-  ...item, id:item.file.split('.')[0]
-}));
+const exampleTitles = {silk:'Silk Ribbons',sunset:'Neon Sunset',caustics:'Underwater Caustics',pixels:'Pixel Waves'};
+const builtins = [window.silk, ...window.extraExamples].map(item=>{
+  const id = item.file.split('.')[0];
+  return {...item,id,titleEn:exampleTitles[id]};
+});
 const requested = new URLSearchParams(location.search).get('id');
 const catalog = loadCatalog(builtins).catch(()=>null);
 // Open built-ins and local drafts without waiting on the portfolio.
 const shared = requested && !builtins.some(item=>item.id===requested);
-if (shared) $('loadtext').textContent = '正在读取作品';
+if (shared) setMessage($('loadtext'),'正在读取作品');
 const published = shared ? await catalog : [];
 const samples = [...(published || []), ...builtins, {
-  file:'untitled.gdshader', title:'新建着色器',
+  file:'untitled.gdshader', title:'新建着色器', titleEn:'New shader',
   code:'shader_type canvas_item;\n\nvoid fragment() {\n    COLOR = vec4(UV, 0.5, 1.0);\n}\n'
 }];
 const draftKey = 'shader-shark.v1';
@@ -46,14 +114,14 @@ let savedCode = current.draft ? null : current.code;
 let textureVersion = 0;
 let catalogFailed = published === null;
 if (shared) {
-  $('loadtext').textContent = '正在加载 Godot 4.8';
+  setMessage($('loadtext'),'正在加载 Godot 4.8');
   if (current.id!==requested) toast(catalogFailed ? '作品库暂时不可用，已打开内置示例' : '未找到这个作品，已打开内置示例');
 }
 $('file').textContent = current.file;
 const editor = CodeMirror($('editor'), {
   value:current.code, mode:shaderMode, theme:'lab', indentUnit:4, tabSize:4,
   lineNumbers:true, styleActiveLine:true, matchBrackets:true, autoCloseBrackets:true,
-  screenReaderLabel:'Godot 着色器代码', extraKeys:{
+  screenReaderLabel:t('Godot 着色器代码'), extraKeys:{
     Tab:cm => cm.somethingSelected() ? cm.indentSelection('add') : cm.execCommand('insertSoftTab'),
     'Shift-Tab':'indentLess', 'Ctrl-/':'toggleComment', 'Cmd-/':'toggleComment'
   }
@@ -62,7 +130,8 @@ let ready = false, playing = true, compileTimer, pendingSave, issue, renderFaile
 let uniforms = [], overrides = new Map(), inputTexture = '';
 function status(message, type = '') {
   $('state').className = type;
-  $('state').textContent = message;
+  $('state').querySelector('svg')?.remove();
+  setMessage($('statusText'),message);
   if (type === 'ok') $('state').insertAdjacentHTML('afterbegin',icon('ok'));
 }
 function clearError() {
@@ -75,7 +144,7 @@ function clearError() {
 }
 function showError(message) {
   status('编译失败','bad');
-  $('error').textContent = message;
+  setMessage($('error'),message);
   $('error').hidden = false;
   const match = message.match(/第\s*(\d+)\s*行/);
   if (match) {
@@ -108,7 +177,7 @@ function compile() {
   catch (err) { showError('引擎未能完成编译，请检查代码或重新加载。'); console.error(err); }
 }
 function setPageTitle() {
-  const name = current.title || current.file;
+  const name = titleOf(current) || current.file;
   document.title = name + ' · Shader Shark';
 }
 function updateLink(id) {
@@ -124,7 +193,7 @@ $('share').onclick = async () => {
   try {
     await navigator.clipboard.writeText(url);
     toast('作品链接已复制');
-  } catch { window.prompt('复制作品链接',url); }
+  } catch { window.prompt(t('复制作品链接'),url); }
 };
 editor.on('change', () => {
   updateLink(current.id && editor.getValue()===current.code ? current.id : null);
@@ -135,10 +204,13 @@ editor.on('change', () => {
   if (ready) status('待编译');
   if ($('auto').checked) compileTimer = setTimeout(compile,350);
 });
-editor.on('cursorActivity',() => {
+function updateCursor() {
   const p = editor.getCursor();
-  $('cursor').textContent = '行 '+(p.line+1)+'，列 '+(p.ch+1);
-});
+  $('cursor').textContent = language === 'en'
+    ? 'Ln '+(p.line+1)+', Col '+(p.ch+1)
+    : '行 '+(p.line+1)+'，列 '+(p.ch+1);
+}
+editor.on('cursorActivity',updateCursor);
 $('auto').onchange = () => {
   clearTimeout(compileTimer);
   if ($('auto').checked) compile();
@@ -170,7 +242,7 @@ function loadSource(item) {
   const code = editor.getValue();
   const unmodifiedSample = samples.some(s=>s.file===current.file && s.code===code);
   if (code !== item.code && !unmodifiedSample && code !== savedCode &&
-      !window.confirm('切换会替换当前草稿。需要保留时，请先取消并导出代码。继续切换吗？')) return;
+      !window.confirm(t('切换会替换当前草稿。需要保留时，请先取消并导出代码。继续切换吗？'))) return;
   // Flush unsaved edits before changing documents, even inside the debounce interval.
   if (pendingSave) { clearTimeout(pendingSave); save(); }
   current = item;
@@ -212,8 +284,9 @@ function workOption(item) {
     swatch.src = item.cover;
   }
   const info = node('span','work-info');
-  info.append(node('span',null,item.title));
-  if (item.description) info.append(node('small',null,item.description));
+  info.append(node('span',null,titleOf(item)));
+  const summary = workText(item,'description',language);
+  if (summary) info.append(node('small',null,summary));
   const meta = [...item.tags,item.date].filter(Boolean).join(' · ');
   if (meta) info.append(node('small','meta',meta));
   button.append(swatch,info);
@@ -228,10 +301,10 @@ function menu(id,list,active,action) {
     panel.replaceChildren();
     list.forEach((item,index) => {
       const selected = active(item);
-      const option = item.published ? workOption(item) : node('button',null,item.title);
-      if (id==='examples' && index===0 && item.published) panel.append(node('span','group','主页作品'));
+      const option = item.published ? workOption(item) : node('button',null,titleOf(item));
+      if (id==='examples' && index===0 && item.published) panel.append(node('span','group',t('主页作品')));
       if (item===builtins[0] && (index>0 || catalogFailed)) {
-        panel.append(node('span','group',catalogFailed?'作品库暂时不可用 · 内置示例':'内置示例'));
+        panel.append(node('span','group',t(catalogFailed?'作品库暂时不可用 · 内置示例':'内置示例')));
       }
       if (id==='examples' && !item.published) {
         if (index===list.length-1) option.insertAdjacentHTML('afterbegin',icon('plus'));
@@ -276,15 +349,15 @@ function resize() {
 }
 new ResizeObserver(resize).observe($('viewport'));
 new ResizeObserver(()=>editor.refresh()).observe($('editor'));
-menu('size',[{title:'自适应',ratio:0},{title:'16 : 9',ratio:16/9},{title:'4 : 3',ratio:4/3},{title:'1 : 1',ratio:1},{title:'9 : 16',ratio:9/16}], s=>s.ratio===ratio, s=>{
-  $('size').firstElementChild.textContent = s.title;
+menu('size',[{title:'自适应',titleEn:'Fit',ratio:0},{title:'16 : 9',ratio:16/9},{title:'4 : 3',ratio:4/3},{title:'1 : 1',ratio:1},{title:'9 : 16',ratio:9/16}], s=>s.ratio===ratio, s=>{
+  setMessage($('size').firstElementChild,s.title);
   ratio = s.ratio;
   resize();
 });
 function fullButton() {
   const active = !!document.fullscreenElement || $('player').classList.contains('max');
   $('full').innerHTML = icon(active?'shrink':'expand');
-  $('full').ariaLabel = $('full').title = active?'退出全屏':'全屏预览';
+  buttonLabel('full',active?'退出全屏':'全屏预览');
 }
 $('full').onclick = async () => {
   if (document.fullscreenElement) return document.exitFullscreen();
@@ -332,7 +405,7 @@ $('play').onclick = () => {
   playing = !playing;
   if (ready) window.gdPlay(playing);
   $('play').innerHTML = icon(playing?'pause':'play');
-  $('play').ariaLabel = $('play').title = playing?'暂停':'播放';
+  buttonLabel('play',playing?'暂停':'播放');
 };
 $('restart').onclick = resetTime;
 window.labTick = (time,fps) => {
@@ -368,7 +441,7 @@ window.loadGodotRuntime = async path => {
     transform(chunk, out) {
       bytes += chunk.byteLength;
       $('progress').value = Math.min(1,bytes/total);
-      if (bytes>=total) $('loadtext').textContent = '正在启动 Godot';
+      if (bytes>=total) setMessage($('loadtext'),'正在启动 Godot');
       out.enqueue(chunk);
     }
   });
@@ -378,7 +451,7 @@ function loadError(error) {
   if (ready) return;
   renderFailed = true;
   status('引擎启动失败','bad');
-  $('loadtext').textContent = error.message || String(error);
+  setMessage($('loadtext'),error.message || String(error));
   $('retry').hidden = false;
   $('progress').hidden = true;
 }
@@ -413,7 +486,7 @@ $('textures').onclick = ()=>selectTab(true);
 $('collapse').onclick = () => {
   const collapsed = $('inspector').classList.toggle('closed');
   $('collapse').setAttribute('aria-expanded',!collapsed);
-  $('collapse').ariaLabel = $('collapse').title = collapsed ? '展开面板' : '折叠面板';
+  buttonLabel('collapse',collapsed?'展开面板':'折叠面板');
 };
 $('reset').onclick = () => {
   if (!$('texturePanel').hidden) return loadTexture(current);
@@ -424,7 +497,11 @@ $('reset').onclick = () => {
 function showControls() {
   const panel = $('controls');
   panel.replaceChildren();
-  if (!uniforms.length) panel.append(node('div','empty','在代码中声明 uniform 以调节参数'));
+  if (!uniforms.length) {
+    const hint = node('div','empty');
+    setMessage(hint,'在代码中声明 uniform 以调节参数');
+    panel.append(hint);
+  }
   const previous = overrides;
   overrides = new Map();
   for (const u of uniforms) {
@@ -513,7 +590,8 @@ function showControls() {
         const pct = (range.valueAsNumber - +range.min)/(+range.max - +range.min);
         range.style.setProperty('--level',pct*100+'%');
       };
-      const numericField = numeric(val,u.name+' 数值',n=>{setValue(n);update();},u.min,u.max,step);
+      const numericField = numeric(val,u.name+' '+t('数值'),n=>{setValue(n);update();},u.min,u.max,step);
+      numericField.dataset.uniform = u.name;
       range.oninput = () => { setValue(Number(range.valueAsNumber.toPrecision(7))); numericField.refresh(val); update(); };
       update();
       row.append(range,numericField);
@@ -527,8 +605,15 @@ function setTexture(data,name,meta) {
   $('thumbnail').hidden = !data;
   if (data) $('thumbnail').src = data;
   else $('thumbnail').removeAttribute('src');
-  $('textureName').textContent = name || '选择或拖入图片';
-  $('textureMeta').textContent = meta || 'PNG / JPEG · 用作 TEXTURE';
+  if (data) {
+    delete $('textureName').dataset.i18n;
+    delete $('textureMeta').dataset.i18n;
+    $('textureName').textContent = name;
+    $('textureMeta').textContent = meta;
+  } else {
+    setMessage($('textureName'),'选择或拖入图片');
+    setMessage($('textureMeta'),'PNG / JPEG · 用作 TEXTURE');
+  }
 }
 async function loadTexture(item) {
   const version = ++textureVersion;
@@ -573,3 +658,17 @@ $('textureTarget').ondrop = e=>{
   $('textureTarget').classList.remove('over');
   textureFile(e.dataTransfer.files[0]);
 };
+
+// Update presentation in place. Leave the document, renderer and uniform values alone.
+refreshEditor = () => {
+  setPageTitle();
+  updateCursor();
+  editor.setOption('screenReaderLabel',t('Godot 着色器代码'));
+  fullButton();
+  buttonLabel('play',playing?'暂停':'播放');
+  buttonLabel('collapse',$('inspector').classList.contains('closed')?'展开面板':'折叠面板');
+  for (const field of $('controls').querySelectorAll('[data-uniform]')) {
+    field.setAttribute('aria-label',field.dataset.uniform+' '+t('数值'));
+  }
+};
+refreshEditor();
