@@ -4,6 +4,14 @@
 
 在浏览器里编写并预览 Godot 4.8 的 2D `canvas_item` 着色器。编辑器使用 CodeMirror 5，画面由单线程 Godot Web 和 WebGL 2 渲染。所有运行资源随工具一起提供。
 
+## 发布作品
+
+打开[作品库中的水波纹示例](https://sudo-bcli.github.io/shader-shark/?id=water-ripple)。选中作品后，文件名旁的链接按钮会复制该作品的公开网址。修改源码、调整参数或上传本地纹理不会修改线上作品。手动修改源码后，网址会移除作品标识，浏览器保存编辑草稿。
+
+作品库从同一域名的 [shaders.json](https://sudo-bcli.github.io/shaders.json) 读取主页发布的作品。要发布新作品，在[主页的 Shader 管理页](https://app.pagescms.org/github/sudo-bcli/sudo-bcli.github.io/source/file/shaders)添加作品名、标识和完整源码，可选填介绍、封面、PNG 或 JPEG 纹理、日期和标签。保存到主页仓库的 `source` 分支，等部署完成后刷新作品库。已有作品的标识请保持不变。
+
+独立部署在其他路径时默认只加载内置示例。需要接入自己的作品库时，调整 [library.js](docs/library.js) 中的加载地址，数据格式参见[主页的作品列表](https://github.com/sudo-bcli/sudo-bcli.github.io/blob/source/public/shaders.json)。图片路径可指向同源的 `/media/`，外部纹理地址需允许跨域读取。加载作品列表失败时仍可使用内置示例。
+
 ## 在主页中嵌入
 
 给项目卡片添加链接 `https://sudo-bcli.github.io/shader-shark/` 就能打开独立页面。要在主页内直接编辑，可以加入以下 HTML。
@@ -43,6 +51,8 @@ Windows 可双击 `start.cmd`。也可用 Python 3.9 或更新版本运行 `pyth
 ## 修改与检查
 
 编辑网页直接修改 `docs/index.html`、`docs/lab.css` 和 `docs/lab.js`。示例在 `docs/silk.js` 与 `docs/examples.js`。Godot 项目在 `godot/`。
+
+运行 `node --test library.test.mjs` 检查作品列表与分享链接，建议使用 Node.js 22.12+。
 
 使用 Godot 4.8 标准版与对应的 Web 导出模板，在项目根目录运行以下 PowerShell 命令。
 

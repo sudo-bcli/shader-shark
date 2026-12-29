@@ -1,4 +1,4 @@
-"use strict";
+import {loadCatalog, initialSource, workUrl} from './library.js';
 const $ = id => document.getElementById(id);
 const node = (tag, cls, content) => {
   const el = document.createElement(tag);
@@ -25,15 +25,30 @@ const shaderMode = {
     if (style === 'variable' && stream.match(/^\s*\(/,false)) return 'builtin';
   }}
 };
-const samples = [window.silk, ...window.extraExamples, {
+const builtins = [window.silk, ...window.extraExamples].map(item=>({
+  ...item, id:item.file.split('.')[0]
+}));
+const requested = new URLSearchParams(location.search).get('id');
+const catalog = loadCatalog(builtins).catch(()=>null);
+// Open built-ins and local drafts without waiting on the portfolio.
+const shared = requested && !builtins.some(item=>item.id===requested);
+if (shared) $('loadtext').textContent = '正在读取作品';
+const published = shared ? await catalog : [];
+const samples = [...(published || []), ...builtins, {
   file:'untitled.gdshader', title:'新建着色器',
   code:'shader_type canvas_item;\n\nvoid fragment() {\n    COLOR = vec4(UV, 0.5, 1.0);\n}\n'
 }];
 const draftKey = 'shader-shark.v1';
 let draft;
 try { draft = JSON.parse(localStorage.getItem(draftKey)); } catch {}
-let current = typeof draft?.code === 'string' && typeof draft?.file === 'string' ? draft : samples[0];
-let savedCode = current===draft ? null : current.code;
+let current = initialSource(samples,requested,draft);
+let savedCode = current.draft ? null : current.code;
+let textureVersion = 0;
+let catalogFailed = published === null;
+if (shared) {
+  $('loadtext').textContent = '正在加载 Godot 4.8';
+  if (current.id!==requested) toast(catalogFailed ? '作品库暂时不可用，已打开内置示例' : '未找到这个作品，已打开内置示例');
+}
 $('file').textContent = current.file;
 const editor = CodeMirror($('editor'), {
   value:current.code, mode:shaderMode, theme:'lab', indentUnit:4, tabSize:4,
@@ -77,6 +92,9 @@ $('error').onclick = () => {
   editor.scrollIntoView({line,ch:0},55);
 };
 function save() {
+  // Just following a public link must never replace the visitor's draft.
+  pendingSave = null;
+  if (current.id && editor.getValue()===current.code) return;
   try {
     localStorage.setItem(draftKey,JSON.stringify({file:current.file, code:editor.getValue()}));
   } catch { toast('浏览器无法保存草稿，请手动导出'); }
@@ -89,7 +107,23 @@ function compile() {
   try { window.gdCompile(editor.getValue()); }
   catch (err) { showError('引擎未能完成编译，请检查代码或重新加载。'); console.error(err); }
 }
+function updateLink(id) {
+  $('share').hidden = !id;
+  if (new URLSearchParams(location.search).get('id') !== (id || null)) {
+    history.replaceState(null,'',workUrl(location.href,id));
+  }
+}
+$('share').hidden = !current.id;
+if (requested && requested!==current.id) updateLink(null);
+$('share').onclick = async () => {
+  const url = workUrl(location.href,current.id);
+  try {
+    await navigator.clipboard.writeText(url);
+    toast('作品链接已复制');
+  } catch { window.prompt('复制作品链接',url); }
+};
 editor.on('change', () => {
+  updateLink(current.id && editor.getValue()===current.code ? current.id : null);
   clearTimeout(compileTimer);
   clearTimeout(pendingSave);
   pendingSave = setTimeout(save,350);
@@ -133,7 +167,11 @@ function loadSource(item) {
   const unmodifiedSample = samples.some(s=>s.file===current.file && s.code===code);
   if (code !== item.code && !unmodifiedSample && code !== savedCode &&
       !window.confirm('切换会替换当前草稿。需要保留时，请先取消并导出代码。继续切换吗？')) return;
+  // Flush unsaved edits before changing documents, even inside the debounce interval.
+  if (pendingSave) { clearTimeout(pendingSave); save(); }
   current = item;
+  updateLink(item.id);
+  loadTexture(item);
   savedCode = item.code;
   overrides.clear();
   $('file').textContent = item.file;
@@ -159,6 +197,23 @@ function closeMenus() {
     el.previousElementSibling.setAttribute('aria-expanded',false);
   }
 }
+function workOption(item) {
+  const button = node('button','work');
+  const swatch = node(item.cover ? 'img' : 'span','swatch');
+  if (item.cover) {
+    swatch.alt = '';
+    swatch.loading = 'lazy';
+    swatch.referrerPolicy = 'no-referrer';
+    swatch.src = item.cover;
+  }
+  const info = node('span','work-info');
+  info.append(node('span',null,item.title));
+  if (item.description) info.append(node('small',null,item.description));
+  const meta = [...item.tags,item.date].filter(Boolean).join(' · ');
+  if (meta) info.append(node('small','meta',meta));
+  button.append(swatch,info);
+  return button;
+}
 function menu(id,list,active,action) {
   const button = $(id), panel = button.nextElementSibling;
   button.onclick = () => {
@@ -168,8 +223,12 @@ function menu(id,list,active,action) {
     panel.replaceChildren();
     list.forEach((item,index) => {
       const selected = active(item);
-      const option = node('button',null,item.title);
-      if (id==='examples') {
+      const option = item.published ? workOption(item) : node('button',null,item.title);
+      if (id==='examples' && index===0 && item.published) panel.append(node('span','group','主页作品'));
+      if (item===builtins[0] && (index>0 || catalogFailed)) {
+        panel.append(node('span','group',catalogFailed?'作品库暂时不可用 · 内置示例':'内置示例'));
+      }
+      if (id==='examples' && !item.published) {
         if (index===list.length-1) option.insertAdjacentHTML('afterbegin',icon('plus'));
         else option.prepend(node('span','swatch '+item.file.split('.')[0]));
       }
@@ -183,7 +242,15 @@ function menu(id,list,active,action) {
   };
 }
 document.addEventListener('pointerdown',e => { if (!e.target.closest('.drop')) closeMenus(); });
-menu('examples',samples,s=>current.file===s.file,loadSource);
+menu('examples',samples,s=>s===current,loadSource);
+if (!shared) catalog.then(items=>{
+  if (items?.length) samples.unshift(...items);
+  catalogFailed = items===null;
+  if (!$('library').hidden && (catalogFailed || items?.length)) {
+    closeMenus();
+    $('examples').click();
+  }
+});
 let ratio = 0;
 const canvas = $('canvas');
 function resize() {
@@ -343,7 +410,7 @@ $('collapse').onclick = () => {
   $('collapse').ariaLabel = $('collapse').title = collapsed ? '展开面板' : '折叠面板';
 };
 $('reset').onclick = () => {
-  if (!$('texturePanel').hidden) return setTexture('');
+  if (!$('texturePanel').hidden) return loadTexture(current);
   overrides.clear();
   uniforms.forEach(item=>window.gdParam(item.name,JSON.stringify(item.value)));
   showControls();
@@ -457,7 +524,23 @@ function setTexture(data,name,meta) {
   $('textureName').textContent = name || '选择或拖入图片';
   $('textureMeta').textContent = meta || 'PNG / JPEG · 用作 TEXTURE';
 }
-async function textureFile(file) {
+async function loadTexture(item) {
+  const version = ++textureVersion;
+  setTexture('');
+  if (!item.texture) return;
+  try {
+    const response = await fetch(item.texture,{credentials:'omit',referrerPolicy:'no-referrer'});
+    if (!response.ok) throw new Error('Texture unavailable');
+    if (Number(response.headers.get('Content-Length'))>12*1024*1024) throw new Error('Large texture');
+    const blob = await response.blob();
+    if (version!==textureVersion) return;
+    await textureFile(new File([blob],item.texture.split('/').pop(),{type:blob.type}),version);
+  } catch {
+    if (version===textureVersion) toast('作品纹理加载失败，已使用默认白色纹理');
+  }
+}
+if (current.texture) loadTexture(current);
+async function textureFile(file,version = ++textureVersion) {
   if (!file) return;
   if (!['image/png','image/jpeg'].includes(file.type)) return toast('请选择 PNG 或 JPEG 图片');
   if (file.size>12*1024*1024) return toast('请选择 12 MB 以内的图片');
@@ -469,8 +552,8 @@ async function textureFile(file) {
     c.height = Math.max(1,Math.round(image.height*scale));
     c.getContext('2d').drawImage(image,0,0,c.width,c.height);
     image.close();
-    setTexture(c.toDataURL(),file.name,c.width+' × '+c.height+' · TEXTURE');
-  } catch { toast('图片解析失败'); }
+    if (version===textureVersion) setTexture(c.toDataURL(),file.name,c.width+' × '+c.height+' · TEXTURE');
+  } catch { if (version===textureVersion) toast('图片解析失败'); }
 }
 $('textureFile').onchange = () => {
   textureFile($('textureFile').files[0]);
