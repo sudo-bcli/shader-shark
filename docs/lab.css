@@ -199,7 +199,7 @@ a { color:var(--purple) }
   header { z-index:10; position:sticky; top:0; padding:0 10px }
   h1 { font-size:1.07rem; gap:6px }
   h1 img { width:25px; height:25px }
-  #version,header button span,header .vr,header .i-down { display:none }
+  #version,header > button span,#examples > span,header .vr,header .i-down { display:none }
   header button { width:35px; padding:0 }
   .primary { width:auto; height:33px; padding:0 10px; gap:5px; margin-left:5px }
   #library { position:fixed; right:10px; top:calc(var(--header) + 2px) }
