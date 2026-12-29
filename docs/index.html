@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Shader Shark · Godot 2D 着色器在线编辑器</title>
+  <meta name="description" content="在浏览器中编辑、调试和预览 Godot 4 的 canvas_item 着色器。实时渲染，支持调节参数和导入纹理。">
+  <link rel="icon" href="mark.svg">
+  <link rel="stylesheet" href="vendor/lib/codemirror.css">
+  <link rel="stylesheet" href="lab.css">
+</head>
+<body>
+  <header>
+    <h1><img src="mark.svg" width="32" height="32" alt="">Shader Shark</h1>
+    <button id="version" title="关于与快捷键" aria-label="关于 Godot 4.8 与快捷键">Godot 4.8</button>
+    <div class="spacer"></div>
+    <div class="drop">
+      <button id="examples" aria-expanded="false" aria-controls="library" title="示例库"><i data-i="grid"></i><span>示例库</span><i data-i="down"></i></button>
+      <div id="library" class="menu" hidden></div>
+    </div>
+    <div class="vr"></div>
+    <button id="open" title="打开本地 .gdshader 文件" aria-label="打开"><i data-i="folder"></i><span>打开</span></button>
+    <input id="source" type="file" accept=".gdshader,.txt,.shader" hidden>
+    <button id="download" title="导出 .gdshader 文件" aria-label="导出"><i data-i="download"></i><span>导出</span></button>
+    <button id="run" class="primary" title="运行 (Ctrl + Enter)"><i data-i="play"></i>运行 <kbd>Ctrl ↵</kbd></button>
+  </header>
+  <main>
+    <section id="left" aria-label="代码编辑器">
+      <div class="bar">
+        <div class="filename"><i data-i="code"></i><span id="file"></span></div>
+        <div class="spacer"></div>
+        <label class="toggle" title="修改代码时自动编译"><span>自动编译</span><input id="auto" type="checkbox" role="switch" checked></label>
+        <div class="vr"></div>
+        <button class="iconBtn" id="wrap" aria-label="自动换行" aria-pressed="false" title="自动换行"><i data-i="wrap"></i></button>
+        <button class="iconBtn" id="copy" title="复制代码" aria-label="复制代码"><i data-i="copy"></i></button>
+      </div>
+      <div id="editor"></div>
+      <button id="error" aria-live="polite" hidden></button>
+      <footer>
+        <span id="state" role="status">正在加载引擎</span><div class="spacer"></div>
+        <span id="cursor">行 1，列 1</span><div class="vr"></div><span>canvas_item</span>
+      </footer>
+    </section>
+    <div id="split" role="separator" tabindex="0" aria-label="调整面板宽度" aria-orientation="vertical" aria-valuemin="26" aria-valuemax="74" aria-valuenow="50"></div>
+    <section id="right" aria-label="着色器预览">
+      <div id="player">
+        <div class="bar">
+          <h2><i data-i="screen"></i>预览</h2>
+          <div class="spacer"></div>
+          <div class="drop">
+            <button id="size" aria-expanded="false" aria-controls="sizes"><span>自适应</span><i data-i="down"></i></button>
+            <div id="sizes" class="menu" hidden></div>
+          </div>
+          <div class="vr"></div>
+          <button id="full" class="iconBtn" aria-label="全屏预览" title="全屏预览"><i data-i="expand"></i></button>
+        </div>
+        <div id="viewport">
+          <canvas id="canvas" width="640" height="480" tabindex="-1" aria-label="Godot 渲染画面"></canvas>
+          <div id="loading"><img src="mark.svg" width="46" height="46" alt=""><span id="loadtext">正在加载 Godot 4.8</span><progress max="1" id="progress"></progress><button id="retry" hidden>重新加载</button></div>
+        </div>
+        <div id="playbar">
+          <button class="iconBtn" id="play" title="暂停" aria-label="暂停"><i data-i="pause"></i></button>
+          <button class="iconBtn" id="restart" title="时间归零" aria-label="时间归零"><i data-i="back"></i></button>
+          <span id="time">00:00.00</span><div class="spacer"></div>
+          <span id="resolution"></span><div class="vr"></div><span id="fps">— FPS</span>
+        </div>
+      </div>
+      <div id="inspector">
+        <div id="inspectorHead">
+          <button id="params" class="tab selected" aria-pressed="true"><i data-i="sliders"></i>参数</button>
+          <button id="textures" class="tab" aria-pressed="false"><i data-i="image"></i>纹理</button>
+          <div class="spacer"></div>
+          <button id="reset" title="恢复默认值"><i data-i="reset"></i>重置</button>
+          <button id="collapse" class="iconBtn" title="折叠面板" aria-label="折叠面板" aria-expanded="true"><i data-i="down"></i></button>
+        </div>
+        <div id="controls"></div>
+        <div id="texturePanel" hidden>
+          <label id="textureTarget" tabindex="0">
+            <img id="thumbnail" hidden alt="输入纹理"><i data-i="image"></i>
+            <strong id="textureName">选择或拖入图片</strong>
+            <span id="textureMeta">PNG / JPEG · 用作 TEXTURE</span>
+            <input type="file" accept="image/jpeg,image/png" id="textureFile" hidden>
+          </label>
+        </div>
+      </div>
+    </section>
+  </main>
+  <dialog id="help">
+    <form method="dialog"><button class="iconBtn" aria-label="关闭"><i data-i="close"></i></button></form>
+    <h2><img src="mark.svg" width="24" alt="">Shader Shark</h2>
+    <p>用 Godot 4.8 Web 在浏览器内渲染 2D <code>canvas_item</code> 着色器。预览对象是铺满画面的 TextureRect，默认纹理为纯白色。可在「纹理」中载入本地图片。</p>
+    <p>参数调整只影响预览。导出会保存左侧源码。草稿保存在当前浏览器，重要代码请及时导出。</p>
+    <dl><dt>运行</dt><dd>Ctrl + Enter</dd><dt>导出</dt><dd>Ctrl + S</dd><dt>切换注释</dt><dd>Ctrl + /</dd></dl>
+    <p class="small"><a href="https://github.com/sudo-bcli/shader-shark" target="_blank" rel="noopener">GitHub 源码</a> · <a href="godot-license.txt" target="_blank">Godot 许可</a> · <a href="vendor/LICENSE" target="_blank">CodeMirror 许可</a></p>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
+  <script src="vendor/lib/codemirror.js"></script>
+  <script src="vendor/mode/clike/clike.js"></script>
+  <script src="vendor/addon/edit/closebrackets.js"></script>
+  <script src="vendor/addon/edit/matchbrackets.js"></script>
+  <script src="vendor/addon/selection/active-line.js"></script>
+  <script src="vendor/addon/comment/comment.js"></script>
+  <script src="engine/preview.js"></script>
+  <script src="silk.js"></script>
+  <script src="examples.js"></script>
+  <script src="icons.js"></script>
+  <script src="lab.js"></script>
+</body>
+</html>

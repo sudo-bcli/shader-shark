@@ -1,0 +1,9 @@
+/build/
+.godot/
+*.tmp
+.DS_Store
+__pycache__/
+*.pyc
+/docs/engine/preview.wasm
+/docs/engine/preview.html
+/docs/engine/preview.png
