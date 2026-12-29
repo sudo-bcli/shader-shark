@@ -107,6 +107,10 @@ function compile() {
   try { window.gdCompile(editor.getValue()); }
   catch (err) { showError('引擎未能完成编译，请检查代码或重新加载。'); console.error(err); }
 }
+function setPageTitle() {
+  const name = current.title || current.file;
+  document.title = name + ' · Shader Shark';
+}
 function updateLink(id) {
   $('share').hidden = !id;
   if (new URLSearchParams(location.search).get('id') !== (id || null)) {
@@ -170,6 +174,7 @@ function loadSource(item) {
   // Flush unsaved edits before changing documents, even inside the debounce interval.
   if (pendingSave) { clearTimeout(pendingSave); save(); }
   current = item;
+  setPageTitle();
   updateLink(item.id);
   loadTexture(item);
   savedCode = item.code;
@@ -346,6 +351,7 @@ window.labReady = () => {
   // Leave the bridge callback before calling into the engine again.
   setTimeout(() => {
     ready = true;
+    setPageTitle();
     resize();
     if (inputTexture) window.gdTexture(inputTexture);
     window.gdPlay(playing);
